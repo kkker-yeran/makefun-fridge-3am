@@ -201,11 +201,27 @@ def write_png(canvas, path):
                                       8, 2, 0, 0, 0))
     png += chunk(b"IDAT", zlib.compress(bytes(raw), 9))
     png += chunk(b"IEND", b"")
+    # Pre-write validation: fail loudly before touching disk if the
+    # encoded bytes are not a PNG or would exceed the 1 MiB limit.
+    if not png.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValueError("encoded output is missing the PNG signature")
+    if len(png) > 1024 * 1024:
+        raise ValueError(
+            f"encoded PNG is {len(png)} bytes, exceeding the 1 MiB limit")
     parent = os.path.dirname(os.path.abspath(path))
     os.makedirs(parent, exist_ok=True)
     with open(path, "wb") as handle:
         handle.write(png)
     os.chmod(path, 0o644)
+    # Post-write verification: read the file back and confirm it is
+    # byte-for-byte what was encoded, so a truncated or corrupted
+    # write is caught here instead of at submission time.
+    with open(path, "rb") as handle:
+        written = handle.read()
+    if written != png:
+        raise OSError(
+            f"read-back mismatch for {path}: wrote {len(png)} bytes, "
+            f"read {len(written)} bytes")
 
 
 # ------------------------------------------------------------------ scene
