@@ -1015,11 +1015,24 @@ def main():
                         help="Where to write the PNG (default: /output/entry.png)")
     args = parser.parse_args()
     data = base64.b64decode(PNG_B64)
+    # Pre-write validation: must be a PNG and within the 1 MiB entry limit.
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise SystemExit("error: embedded data is not a PNG (bad signature)")
+    if len(data) > 1024 * 1024:
+        raise SystemExit(f"error: PNG is {len(data)} bytes, exceeds 1 MiB limit")
     directory = os.path.dirname(os.path.abspath(args.output))
     os.makedirs(directory, exist_ok=True)
     with open(args.output, "wb") as fh:
         fh.write(data)
     os.chmod(args.output, 0o644)
+    # Post-write verification: read the file back and compare byte-for-byte.
+    with open(args.output, "rb") as fh:
+        written = fh.read()
+    if written != data:
+        raise SystemExit(
+            f"error: read-back mismatch ({len(written)} bytes on disk, "
+            f"{len(data)} bytes expected)"
+        )
     print(f"Wrote {args.output} ({len(data)} bytes)")
 
 
